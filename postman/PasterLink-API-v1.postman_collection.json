@@ -1,0 +1,563 @@
+{
+  "info": {
+    "_postman_id": "3c851192-6e7c-51e9-987c-3c805d204a06",
+    "name": "PasterLink API v1",
+    "description": "Official Postman collection for the PasterLink REST API v1.\n\n1. Import this collection and `PasterLink.postman_environment.json`.\n2. Put your Creator Mode API key in the environment's `apiKey` (Current value only).\n3. Select the environment and send requests, or run the collection.\n\nAPI keys require Creator Mode, which unlocks when your pastes reach 1,000 total views.\nReference: https://pasterlink.com/docs/api",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{apiKey}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "slug",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Account",
+      "id": "8c01a357-5fa9-5ee4-9838-2a97acf7819a",
+      "description": "Analytics, earnings and profile of the authenticated account.",
+      "item": [
+        {
+          "name": "Get profile",
+          "id": "8a807139-e3a2-5ecb-bf1a-4a4ecc080079",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile"
+              ]
+            },
+            "description": "Checks that the API key works and shows Creator Mode status. The response includes the account email address."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Creator profile\", () => {",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p).to.include.keys(\"id\", \"name\", \"email\", \"is_creator\", \"creator_unlock_threshold\", \"profile\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get analytics",
+          "id": "2e513c7b-808d-567c-94de-52f65564f479",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/analytics?period=30days",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "30days"
+                }
+              ]
+            },
+            "description": "Views for all your pastes. period: 7days (default), 30days or 6months."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Analytics shape\", () => {",
+                  "  const a = pm.response.json();",
+                  "  pm.expect(a.period).to.eql(\"30days\");",
+                  "  pm.expect(a.daily).to.be.an(\"array\");",
+                  "  pm.expect(a.totals).to.include.keys(\"views\", \"unique_visitors\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get earnings",
+          "id": "9cd03711-a5f0-5681-b694-39038b6aeb4d",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/earnings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "earnings"
+              ]
+            },
+            "description": "Earnings summary. All amounts are in cents."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Amounts are integers in cents\", () => {",
+                  "  const s = pm.response.json().summary;",
+                  "  Object.values(s).forEach(v => pm.expect(Number.isInteger(v)).to.be.true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Pastes",
+      "id": "a658ab32-f50b-5f7d-bb70-b2625636d6f4",
+      "description": "Runs a full lifecycle in order: create, get, list, update, delete. Running this folder against production creates and then deletes one real paste.",
+      "item": [
+        {
+          "name": "Create paste",
+          "id": "c1d7dff2-e999-5735-ae6f-cebad9cbccdf",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes"
+              ]
+            },
+            "description": "Creates a paste. The Idempotency-Key header makes retries safe for 60 seconds. The created slug is saved in the `slug` collection variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Created from Postman\",\n  \"body\": \"Hello from the PasterLink API Postman collection\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "const paste = pm.response.json();",
+                  "pm.test(\"Paste shape\", () => {",
+                  "  pm.expect(paste).to.include.keys(\"id\", \"slug\", \"url\", \"title\", \"body\", \"status\", \"password_protected\");",
+                  "  pm.expect(paste.status).to.eql(null);",
+                  "});",
+                  "pm.collectionVariables.set(\"slug\", paste.slug);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get paste",
+          "id": "404c664b-c7f4-5a44-a1c8-10378e4d3858",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes/{{slug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes",
+                "{{slug}}"
+              ]
+            },
+            "description": "Returns one of your pastes. 404 if it does not exist or belongs to another account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Same paste, active\", () => {",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.slug).to.eql(pm.collectionVariables.get(\"slug\"));",
+                  "  pm.expect(p.status).to.eql(\"active\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List pastes",
+          "id": "1e99a50f-401a-5d11-8958-a2f82df1d245",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes?page=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Your pastes, newest first, 25 per page."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Paginated list\", () => {",
+                  "  const r = pm.response.json();",
+                  "  pm.expect(r.data).to.be.an(\"array\");",
+                  "  pm.expect(r.meta.per_page).to.eql(25);",
+                  "  pm.expect(r.data.map(p => p.slug)).to.include(pm.collectionVariables.get(\"slug\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Update paste",
+          "id": "3e77902f-27da-573e-8425-b54630eeb9aa",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes/{{slug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes",
+                "{{slug}}"
+              ]
+            },
+            "description": "Send only the fields to change. \"password\": null removes the password.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated from Postman\",\n  \"password\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Updated\", () => {",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.title).to.eql(\"Updated from Postman\");",
+                  "  pm.expect(p.password_protected).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Delete paste",
+          "id": "354159be-e830-58c4-823e-66eca231b1e3",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes/{{slug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes",
+                "{{slug}}"
+              ]
+            },
+            "description": "Permanently deletes the paste created by \"Create paste\"."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"X-API-Version is 1\", () => pm.expect(pm.response.headers.get(\"X-API-Version\")).to.eql(\"1\"));",
+                  "pm.test(\"Deleted\", () => pm.expect(pm.response.json().message).to.eql(\"Paste deleted.\"));",
+                  "pm.collectionVariables.unset(\"slug\");"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Error examples",
+      "id": "d67847cd-87d6-55f9-a3b6-d2ef4603a8a4",
+      "description": "Requests that fail on purpose, to show the error envelope. They create nothing.",
+      "item": [
+        {
+          "name": "Missing API key (401)",
+          "id": "72eba42e-28d0-54b8-a7c7-8604414b4404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile"
+              ]
+            },
+            "description": "Without a key the API answers 401 UNAUTHORIZED.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Error envelope\", () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.be.an(\"object\");",
+                  "  pm.expect(e.code).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"UNAUTHORIZED\", () => pm.expect(pm.response.json().error.code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Empty body (422)",
+          "id": "d00ad13a-9bcb-54d1-bedd-d36b3806889c",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes"
+              ]
+            },
+            "description": "An empty body fails validation; details lists the problems per field.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Error envelope\", () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.be.an(\"object\");",
+                  "  pm.expect(e.code).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"VALIDATION_FAILED with details\", () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(e.details).to.have.property(\"body\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Unknown paste (404)",
+          "id": "1cffc3ad-ab09-5724-9821-f6a8143d67b8",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pastes/this-paste-does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pastes",
+                "this-paste-does-not-exist"
+              ]
+            },
+            "description": "A slug that does not exist answers 404 NOT_FOUND."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Error envelope\", () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.be.an(\"object\");",
+                  "  pm.expect(e.code).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"NOT_FOUND\", () => pm.expect(pm.response.json().error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    }
+  ]
+}

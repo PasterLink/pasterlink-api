@@ -1,0 +1,717 @@
+openapi: 3.1.0
+info:
+  title: PasterLink API
+  version: "1.0.0"
+  summary: Create, manage and measure pastes on PasterLink.
+  description: |
+    The PasterLink REST API (v1) lets a **Creator Mode** account create, list, update and
+    delete its own pastes, and read its analytics, earnings summary and profile.
+
+    **Access.** API keys are available only to Creator Mode accounts. Creator Mode unlocks
+    automatically when the pastes on an account reach **1,000 total views**. There is no
+    separate API price or subscription. Create and revoke keys in
+    *Creator Dashboard → API Keys* on pasterlink.com.
+
+    **Conventions.**
+    - Send `Authorization: Bearer <API key>` and `Accept: application/json` on every request.
+    - Request bodies are JSON (`Content-Type: application/json`).
+    - Errors use the envelope `{"error": {"code", "message", "details?"}}`, except `429`
+      (see `TooManyRequests`) and requests to paths that are not API endpoints.
+    - All `/api/v1` endpoints share one limit of 60 requests per minute per API key.
+    - When a version is deprecated, its responses gain `Deprecation: true` and a
+      `Sunset` date header. v1 is not deprecated.
+
+    Human-readable reference: https://pasterlink.com/docs/api
+  contact:
+    name: PasterLink Support
+    url: https://pasterlink.com/support
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://pasterlink.com/api/v1
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: Pastes
+    description: Pastes owned by the authenticated account.
+  - name: Account
+    description: Analytics, earnings and profile of the authenticated account.
+
+paths:
+  /pastes:
+    get:
+      tags: [Pastes]
+      operationId: listPastes
+      summary: List your pastes
+      description: |
+        Returns the authenticated account's pastes, newest first, 25 per page.
+        Only pastes owned by the account are ever returned. List items are a
+        summary: they have no `url`, `body` or `password_protected` field.
+        Build a paste URL as `https://pasterlink.com/paste/{slug}`, or call
+        `GET /pastes/{slug}` for the full object.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+      responses:
+        "200":
+          description: One page of pastes.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasteList" }
+              example:
+                data:
+                  - id: 1
+                    slug: aB93kLx2
+                    title: My Paste
+                    status: active
+                    as_button: false
+                    seen_nbr: 42
+                    created_at: "2026-01-01T00:00:00.000000Z"
+                    updated_at: "2026-01-01T00:00:00.000000Z"
+                meta: { current_page: 1, last_page: 3, per_page: 25, total: 72 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    post:
+      tags: [Pastes]
+      operationId: createPaste
+      summary: Create a paste
+      description: |
+        Creates a paste owned by the authenticated account and returns the full paste.
+
+        - The paste address (slug) is always generated; a `slug` field is ignored.
+        - Plain text is converted to HTML paragraphs. Bare URLs, `[label](url)`
+          Markdown links, `**bold**` and `*italic*` become HTML. Text that already
+          contains HTML tags is kept as HTML. All HTML is sanitized to a limited set
+          of formatting elements.
+        - `status` is `null` in this response only; other endpoints return the
+          real status (`active` for a new paste).
+
+        Send an `Idempotency-Key` header to make retries safe (see the
+        `Idempotency-Key` parameter).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePasteRequest" }
+            example:
+              title: My first paste
+              body: Hello from the PasterLink API
+      responses:
+        "201":
+          description: Paste created (or, with a repeated `Idempotency-Key`, the original response replayed).
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            Idempotency-Replay: { $ref: "#/components/headers/Idempotency-Replay" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paste" }
+              example:
+                id: 1
+                slug: aB93kLx2
+                url: https://pasterlink.com/paste/aB93kLx2
+                title: My first paste
+                body: <p>Hello from the PasterLink API</p>
+                as_button: false
+                status: null
+                seen_nbr: 0
+                password_protected: false
+                created_at: "2026-01-01T00:00:00+00:00"
+                updated_at: "2026-01-01T00:00:00+00:00"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/IdempotencyConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /pastes/{slug}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [Pastes]
+      operationId: getPaste
+      summary: Get a paste
+      description: |
+        Returns one of your pastes. Returns `404` if the slug does not exist **or**
+        the paste belongs to another account.
+      responses:
+        "200":
+          description: The paste.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paste" }
+              example:
+                id: 1
+                slug: aB93kLx2
+                url: https://pasterlink.com/paste/aB93kLx2
+                title: My first paste
+                body: <p>Hello from the PasterLink API</p>
+                as_button: false
+                status: active
+                seen_nbr: 17
+                password_protected: false
+                created_at: "2026-01-01T00:00:00+00:00"
+                updated_at: "2026-01-01T00:00:00+00:00"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    patch:
+      tags: [Pastes]
+      operationId: updatePaste
+      summary: Update a paste
+      description: |
+        Partially updates one of your pastes. Send only the fields you want to change.
+
+        - `"password": null` removes an existing password.
+        - `body` cannot be null or empty; omit it to keep the current content.
+        - `slug` and `status` cannot be changed and return `422`.
+        - Returns `404` if the slug does not exist and `403` if the paste belongs
+          to another account. Validation runs first, so an invalid payload is a
+          `422` in either case.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePasteRequest" }
+            example:
+              title: Updated title
+              password: null
+      responses:
+        "200":
+          description: The updated paste.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paste" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [Pastes]
+      operationId: deletePaste
+      summary: Delete a paste
+      description: |
+        Permanently deletes one of your pastes. This cannot be undone.
+        Returns `404` if the slug does not exist and `403` if the paste belongs to
+        another account.
+      responses:
+        "200":
+          description: Paste deleted.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+              example: { message: Paste deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /analytics:
+    get:
+      tags: [Account]
+      operationId: getAnalytics
+      summary: Get view analytics
+      description: |
+        Aggregated view analytics for all pastes owned by the account, for a date
+        window that ends today and includes today. `daily` has one entry per day,
+        including days with zero views. `countries` and `referrers` are the top 20
+        by views. Results can be up to a few minutes old.
+      parameters:
+        - name: period
+          in: query
+          required: false
+          description: Date window. Any other value falls back to `7days` (no error).
+          schema:
+            type: string
+            enum: [7days, 30days, 6months]
+            default: 7days
+      responses:
+        "200":
+          description: Analytics for the requested window.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analytics" }
+              example:
+                period: 7days
+                dateRange: { start: "2026-01-01", end: "2026-01-07" }
+                totals: { views: 1240, unique_visitors: 875 }
+                daily:
+                  - { date: "2026-01-01", views: 180, unique_visitors: 130 }
+                countries:
+                  - { country: United States, country_code: US, views: 400 }
+                  - { country: Unknown, country_code: UN, views: 12 }
+                devices:
+                  - { device: Desktop, views: 820 }
+                  - { device: Mobile, views: 420 }
+                referrers:
+                  - { referrer: Direct / none, views: 600 }
+                  - { referrer: google.com, views: 240 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /earnings:
+    get:
+      tags: [Account]
+      operationId: getEarnings
+      summary: Get the earnings summary
+      description: |
+        Earnings summary for the account. All amounts are integers in **cents**.
+        `enabled` says whether the earnings program is currently active.
+        Example amounts in this specification are illustrative only.
+      responses:
+        "200":
+          description: Earnings summary.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Earnings" }
+              example:
+                enabled: true
+                summary:
+                  finalized_count: 320
+                  finalized_amount_cents: 6400
+                  today_amount_cents: 120
+                  this_month_amount_cents: 1800
+                  available_balance_cents: 4200
+                  pending_payout_amount_cents: 2000
+                  pending_payout_count: 1
+                  total_paid_cents: 10000
+                  minimum_payout_cents: 1000
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /profile:
+    get:
+      tags: [Account]
+      operationId: getProfile
+      summary: Get your profile
+      description: |
+        The authenticated account's profile, including its Creator Mode status.
+        This response contains the account's **email address**: treat it as
+        personal data. A common first call to check that an API key works.
+      responses:
+        "200":
+          description: The profile.
+          headers:
+            X-API-Version: { $ref: "#/components/headers/X-API-Version" }
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+              example:
+                id: 1
+                name: Jane Creator
+                email: jane@example.com
+                role: creator
+                is_creator: true
+                creator_mode_enabled: true
+                creator_unlocked_at: "2026-01-10T12:00:00+00:00"
+                creator_announcement_dismissed_at: null
+                total_paste_views: 1520
+                creator_unlock_threshold: 1000
+                creator_unlock_progress: 100
+                remaining_views_to_creator: 0
+                profile_photo_url: https://example.com/profile-photo.jpg
+                created_at: "2025-06-01T00:00:00+00:00"
+                profile:
+                  bio: <p>Making pastes since <strong>2025</strong>.</p>
+                  show_pastes_public: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: "plk_live_ API key"
+      description: |
+        An API key from Creator Dashboard → API Keys (Creator Mode accounts only).
+        Keys start with `plk_live_`. The key is shown once, when it is created;
+        PasterLink stores only a hash. Revoke a key at any time from the dashboard.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number, starting at 1. Pages after the last one return an empty `data` array.
+      schema: { type: integer, minimum: 1, default: 1 }
+    Slug:
+      name: slug
+      in: path
+      required: true
+      description: The paste's slug, as in `https://pasterlink.com/paste/{slug}`.
+      schema: { type: string, minLength: 1 }
+      example: aB93kLx2
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Any unique string (a UUID is a good choice). Keys are scoped to your account.
+        Repeating the same key with the same payload within 60 seconds of the first
+        **successful** response returns that original response, with
+        `Idempotency-Replay: true`, and creates nothing. The same key with a different
+        payload returns `409 IDEMPOTENCY_KEY_REUSED`. Failed requests are not remembered.
+        Two identical requests sent at the same moment are not de-duplicated.
+      schema: { type: string, minLength: 1 }
+
+  headers:
+    X-API-Version:
+      description: API version that served the request (`1`). Not present on `401` responses.
+      schema: { type: string, example: "1" }
+    X-RateLimit-Limit:
+      description: Requests allowed per minute.
+      schema: { type: integer, example: 60 }
+    X-RateLimit-Remaining:
+      description: Requests left in the current minute.
+      schema: { type: integer, example: 59 }
+    Retry-After:
+      description: Seconds to wait before retrying.
+      schema: { type: integer, example: 30 }
+    Idempotency-Replay:
+      description: "`true` when the response is a replay of an earlier request with the same `Idempotency-Key`."
+      schema: { type: string, enum: ["true"] }
+  responses:
+    Unauthorized:
+      description: Missing, invalid, revoked or expired API key.
+      headers:
+        X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+        X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            invalid:
+              value: { error: { code: UNAUTHORIZED, message: Unauthorized. } }
+            expired:
+              value: { error: { code: UNAUTHORIZED, message: Token expired. } }
+    Forbidden:
+      description: |
+        `FORBIDDEN`: the account is not a Creator Mode account, or you tried to update
+        or delete another account's paste. `ACCOUNT_PENDING_DELETION`: the account is
+        scheduled for deletion.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            notCreator:
+              value: { error: { code: FORBIDDEN, message: Creator account required. } }
+            notOwner:
+              value: { error: { code: FORBIDDEN, message: You do not have permission to perform this action. } }
+            pendingDeletion:
+              value:
+                error:
+                  code: ACCOUNT_PENDING_DELETION
+                  message: This account is scheduled for deletion and cannot perform this action.
+    NotFound:
+      description: The paste does not exist (or, on `GET`, belongs to another account).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: NOT_FOUND, message: Not found. } }
+    ValidationFailed:
+      description: The request body is invalid. `details` maps each field to its messages.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error:
+              code: VALIDATION_FAILED
+              message: The body field is required.
+              details:
+                body: [The body field is required.]
+    IdempotencyConflict:
+      description: The `Idempotency-Key` was already used with a different payload.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error:
+              code: IDEMPOTENCY_KEY_REUSED
+              message: The Idempotency-Key was already used with a different request payload.
+    TooManyRequests:
+      description: |
+        More than 60 requests in a minute for this API key. Wait `Retry-After`
+        seconds, then retry. This body is **not** the error envelope: it is a JSON
+        `message` when you send `Accept: application/json`, and an HTML page otherwise.
+        Rely on the status code and `Retry-After`.
+      headers:
+        Retry-After: { $ref: "#/components/headers/Retry-After" }
+        X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+        X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+            required: [message]
+          example: { message: Too Many Attempts. }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable, machine-readable error code. Branch on this, not on `message`.
+              examples: [UNAUTHORIZED, FORBIDDEN, ACCOUNT_PENDING_DELETION, NOT_FOUND, VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED]
+            message:
+              type: string
+              description: Human-readable message. May change; do not parse it.
+            details:
+              type: object
+              description: Only on `422`. Field name → list of messages.
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    Paste:
+      type: object
+      required: [id, slug, url, title, body, as_button, status, seen_nbr, password_protected, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        slug: { type: string, description: "Public identifier; the paste is at `url`." }
+        url: { type: string, format: uri, description: "Public paste page: `https://pasterlink.com/paste/{slug}`." }
+        title: { type: [string, "null"] }
+        body: { type: string, description: Sanitized HTML. }
+        as_button: { type: boolean, description: Display links in the paste as buttons. }
+        status:
+          type: [string, "null"]
+          description: "`active` for a usable paste. `null` only in the create response."
+        seen_nbr: { type: integer, description: View counter. }
+        password_protected: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PasteSummary:
+      type: object
+      required: [id, slug, title, status, as_button, seen_nbr, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        title: { type: [string, "null"] }
+        status: { type: string }
+        as_button: { type: boolean }
+        seen_nbr: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PasteList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/PasteSummary" }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+
+    PageMeta:
+      type: object
+      required: [current_page, last_page, per_page, total]
+      properties:
+        current_page: { type: integer, minimum: 1 }
+        last_page: { type: integer, minimum: 1 }
+        per_page: { type: integer, const: 25 }
+        total: { type: integer, minimum: 0 }
+
+    CreatePasteRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 500000
+          description: Plain text or HTML. Must not be empty (an HTML body must contain visible text). The limit applies to what you send.
+        title: { type: [string, "null"], maxLength: 255 }
+        password:
+          type: [string, "null"]
+          maxLength: 255
+          description: Visitors must enter this password to read the paste.
+        as_button: { type: [boolean, "null"], default: false, description: Display links in the paste as buttons. }
+
+    UpdatePasteRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 500000
+          description: New content. Cannot be null or empty; omit to keep the current content.
+        title: { type: [string, "null"], maxLength: 255 }
+        password:
+          type: [string, "null"]
+          maxLength: 255
+          description: New password, or `null` to remove the password.
+        as_button: { type: [boolean, "null"] }
+
+    Analytics:
+      type: object
+      required: [period, dateRange, totals, daily, countries, devices, referrers]
+      properties:
+        period: { type: string, enum: [7days, 30days, 6months] }
+        dateRange:
+          type: object
+          required: [start, end]
+          properties:
+            start: { type: string, format: date }
+            end: { type: string, format: date }
+        totals:
+          type: object
+          required: [views, unique_visitors]
+          properties:
+            views: { type: integer, minimum: 0 }
+            unique_visitors: { type: integer, minimum: 0 }
+        daily:
+          type: array
+          items:
+            type: object
+            required: [date, views, unique_visitors]
+            properties:
+              date: { type: string, format: date }
+              views: { type: integer, minimum: 0 }
+              unique_visitors: { type: integer, minimum: 0 }
+        countries:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [country, country_code, views]
+            properties:
+              country: { type: string, description: "`Unknown` when the country could not be determined." }
+              country_code: { type: string, description: "ISO 3166-1 alpha-2, or `UN` when unknown." }
+              views: { type: integer, minimum: 0 }
+        devices:
+          type: array
+          items:
+            type: object
+            required: [device, views]
+            properties:
+              device: { type: string }
+              views: { type: integer, minimum: 0 }
+        referrers:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [referrer, views]
+            properties:
+              referrer: { type: string, description: "`Direct / none` when there was no referrer." }
+              views: { type: integer, minimum: 0 }
+
+    Earnings:
+      type: object
+      required: [enabled, summary]
+      properties:
+        enabled: { type: boolean, description: Whether the earnings program is currently active. }
+        summary:
+          type: object
+          required:
+            - finalized_count
+            - finalized_amount_cents
+            - today_amount_cents
+            - this_month_amount_cents
+            - available_balance_cents
+            - pending_payout_amount_cents
+            - pending_payout_count
+            - total_paid_cents
+            - minimum_payout_cents
+          properties:
+            finalized_count: { type: integer, minimum: 0 }
+            finalized_amount_cents: { type: integer, minimum: 0 }
+            today_amount_cents: { type: integer, minimum: 0 }
+            this_month_amount_cents: { type: integer, minimum: 0 }
+            available_balance_cents: { type: integer, minimum: 0 }
+            pending_payout_amount_cents: { type: integer, minimum: 0 }
+            pending_payout_count: { type: integer, minimum: 0 }
+            total_paid_cents: { type: integer, minimum: 0 }
+            minimum_payout_cents: { type: integer, minimum: 0, description: The minimum amount for a payout request. }
+
+    Profile:
+      type: object
+      required:
+        - id
+        - name
+        - email
+        - role
+        - is_creator
+        - creator_mode_enabled
+        - creator_unlocked_at
+        - creator_announcement_dismissed_at
+        - total_paste_views
+        - creator_unlock_threshold
+        - creator_unlock_progress
+        - remaining_views_to_creator
+        - profile_photo_url
+        - created_at
+        - profile
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email, description: Personal data. }
+        role: { type: [string, "null"] }
+        is_creator: { type: boolean }
+        creator_mode_enabled: { type: boolean, description: Whether the Creator Mode dashboard is switched on. API access does not depend on it. }
+        creator_unlocked_at: { type: [string, "null"], format: date-time }
+        creator_announcement_dismissed_at:
+          type: [string, "null"]
+          format: date-time
+          description: Dashboard display state. Not useful for integrations.
+        total_paste_views: { type: integer, minimum: 0, description: Total views across the account's pastes. May be a few minutes old. }
+        creator_unlock_threshold: { type: integer, description: Total views at which Creator Mode unlocks (currently 1000). }
+        creator_unlock_progress: { type: integer, minimum: 0, maximum: 100, description: "Percent of the threshold reached, capped at 100." }
+        remaining_views_to_creator: { type: integer, minimum: 0 }
+        profile_photo_url: { type: [string, "null"] }
+        created_at: { type: [string, "null"], format: date-time }
+        profile:
+          type: object
+          required: [bio, show_pastes_public]
+          properties:
+            bio: { type: [string, "null"], description: "Sanitized HTML, or null when no bio is set." }
+            show_pastes_public: { type: boolean }

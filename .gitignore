@@ -1,0 +1,18 @@
+# Secrets: never commit an API key
+api_key.txt
+.env
+.env.*
+*.postman_environment.local.json
+
+# Bulk uploader output
+tools/bulk-uploader/pasterlink.txt
+tools/bulk-uploader/pasterlink.csv
+
+# Tooling
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store

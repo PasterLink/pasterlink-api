@@ -1,0 +1,14 @@
+{
+  "name": "pasterlink-api",
+  "private": true,
+  "description": "Validation tooling for the PasterLink API specification and Postman collection.",
+  "license": "MIT",
+  "scripts": {
+    "lint:openapi": "redocly lint openapi/openapi.yaml",
+    "test:postman": "newman run postman/PasterLink-API-v1.postman_collection.json -e postman/PasterLink.postman_environment.json"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.94.0",
+    "newman": "6.2.3"
+  }
+}

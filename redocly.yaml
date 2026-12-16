@@ -1,0 +1,7 @@
+extends:
+  - recommended
+rules:
+  # Our servers entry is the real production URL.
+  no-server-example.com: error
+  info-license: error
+  operation-4xx-response: error

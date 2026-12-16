@@ -1,0 +1,6 @@
+# Test and validation tooling (pinned). The examples themselves only need `requests`.
+pytest==9.2.0
+PyYAML==6.0.5
+jsonschema==4.26.0
+openapi-spec-validator==0.9.0
+requests==2.34.2

@@ -1,0 +1,8 @@
+{
+  "name": "pasterlink-api-javascript-examples",
+  "private": true,
+  "type": "module",
+  "description": "Dependency-free Node.js examples for the PasterLink API v1.",
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
