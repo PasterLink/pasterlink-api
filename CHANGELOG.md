@@ -11,6 +11,9 @@ version.
 
 ### Added
 
+- Links to the official Python package, [`pasterlink`](https://pypi.org/project/pasterlink/)
+  (`pip install pasterlink`).
+
 - OpenAPI 3.1 specification for PasterLink API v1: pastes (list, create, get,
   update, delete), analytics, earnings and profile.
 - Postman collection and environment template.

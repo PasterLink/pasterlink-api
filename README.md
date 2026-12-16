@@ -15,6 +15,7 @@
   <a href="https://github.com/PasterLink/pasterlink-api/actions/workflows/ci.yml"><img src="https://github.com/PasterLink/pasterlink-api/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
   <a href="openapi/openapi.yaml"><img src="https://img.shields.io/badge/OpenAPI-3.1-6BA539.svg" alt="OpenAPI 3.1"></a>
+  <a href="https://pypi.org/project/pasterlink/"><img src="https://img.shields.io/pypi/v/pasterlink.svg?label=Python%20SDK" alt="Python SDK on PyPI"></a>
 </p>
 
 ---
@@ -128,6 +129,19 @@ API. Set `PASTERLINK_API_URL` to point them somewhere else, such as the local mo
 The examples use plain HTTP on purpose, so you can see every header and status
 code. This repository contains no SDK.
 
+### Python package
+
+For Python projects, the official client wraps all of this (authentication,
+pagination, idempotency, rate-limit handling, typed errors) and adds a
+`pasterlink` command-line tool:
+
+```sh
+pip install pasterlink
+```
+
+See [pasterlink on PyPI](https://pypi.org/project/pasterlink/) and
+[PasterLink/pasterlink-python](https://github.com/PasterLink/pasterlink-python).
+
 ## Postman
 
 1. Import [`postman/PasterLink-API-v1.postman_collection.json`](postman/PasterLink-API-v1.postman_collection.json)
@@ -144,6 +158,10 @@ then deletes it.
 [`tools/bulk-uploader/`](tools/bulk-uploader/) creates one paste per line of a
 TXT file, or per row of a CSV file with `title` and `body` columns. It waits and
 retries when rate limited, and saves the URLs of the pastes it created.
+
+The `pasterlink` Python package offers the same as a command,
+`pasterlink bulk upload.csv`, with resumable runs. The standalone script stays
+here for anyone who prefers a single file.
 
 ## Try it without a key
 
