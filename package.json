@@ -8,7 +8,7 @@
     "test:postman": "newman run postman/PasterLink-API-v1.postman_collection.json -e postman/PasterLink.postman_environment.json"
   },
   "devDependencies": {
-    "@redocly/cli": "2.94.0",
+    "@redocly/cli": "2.99.0",
     "newman": "6.2.3"
   }
 }
